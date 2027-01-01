@@ -1,0 +1,18 @@
+/// Disconnected selector to switch benchmark between LY and Target.
+table BenchmarkSelector
+	lineageTag: d0885f07-e97f-5dd7-8f17-51f76838ba75
+
+	column Benchmark
+		lineageTag: fb79336f-f16f-4019-aa1f-d73c32097d78
+		isNameInferred
+		sourceColumn: [Benchmark]
+
+	column Sort
+		lineageTag: 7ff3ef64-711e-4ec3-86e1-f4a283682950
+		isNameInferred
+		sourceColumn: [Sort]
+
+	partition BenchmarkSelector = calculated
+		mode: import
+		source = DATATABLE("Benchmark", STRING, "Sort", INTEGER, {{"LY", 1}, {"Target", 2}})
+

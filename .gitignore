@@ -1,0 +1,64 @@
+# Business Insights 360 — Git Ignore Rules
+# Author: Thanniru Srinivas
+# Excludes credentials, raw datasets, reference repo, backups, caches, PBIX binaries, and IDE state.
+
+# Upstream read-only reference repository & private/local inputs
+reference/
+private-inputs/
+local/
+
+# Credentials, secrets, and environment files
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.cred
+*secret*
+*password*
+local-config.*
+*.mylogin.cnf
+
+# Raw / compressed datasets, dumps & working Excel extracts
+*.sql.gz
+*.sql.zip
+*.zip
+*.dump
+*.bak
+*.backup
+*_backup*
+*.tmp
+~$*
+*.xlsx
+*.xlsm
+*.xlsb
+*.csv
+!templates/**/*.csv
+!templates/**/*.xlsx
+
+# Power BI binaries, local caches, and private per-user settings
+*.pbix
+*.pbit
+.pbi/
+**/.pbi/
+**/localSettings.json
+**/editorSettings.json
+**/SecurityBindings
+**/cache.abf
+
+# Python, OS & IDE-specific private settings
+__pycache__/
+*.py[cod]
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# Logs, generated raw profile snapshots & scratch outputs
+*.log
+scratch/
+docs/profile-results.json

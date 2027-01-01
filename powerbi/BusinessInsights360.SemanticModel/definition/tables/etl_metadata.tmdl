@@ -1,0 +1,37 @@
+/// ETL metadata from bi360.etl_metadata (last_actual_month, build_mode).
+table etl_metadata
+	lineageTag: c4649d6a-6cdd-5cc5-a5bc-40d0c8a9da4d
+
+	column metadata_key
+		dataType: string
+		lineageTag: 849b9152-6881-5509-948e-e5338402e0dc
+		summarizeBy: none
+		sourceColumn: metadata_key
+
+	column metadata_value
+		dataType: string
+		lineageTag: 69a211bd-60b2-5134-8729-93a1caf3c3a4
+		summarizeBy: none
+		sourceColumn: metadata_value
+
+	column updated_at_utc
+		dataType: dateTime
+		formatString: General Date
+		lineageTag: a4b31405-24e2-5dfd-a9c6-6bebc6005def
+		summarizeBy: none
+		sourceColumn: updated_at_utc
+
+	partition etl_metadata = m
+		mode: import
+		source =
+				let
+				    Source = MySQL.Database(pServer, pReportingDatabase, [ReturnSingleDatabase=true]),
+				    Nav = Source{[Schema=pReportingDatabase, Item="etl_metadata"]}[Data],
+				    Typed = Table.TransformColumnTypes(Nav, {
+				        {"metadata_key", type text},
+				        {"metadata_value", type text},
+				        {"updated_at_utc", type datetime}
+				    })
+				in
+				    Typed
+

@@ -1,0 +1,55 @@
+/// Market-year operating expense rates (decimal ratios, verified as % of Net Sales).
+table fact_opex_rates
+	lineageTag: 7e2ed416-5513-50c7-b1af-70f564daf4b9
+
+	column market
+		dataType: string
+		lineageTag: 85af1730-305a-5888-92cb-3ccc35562ac3
+		summarizeBy: none
+		sourceColumn: market
+
+	column fiscal_year
+		dataType: int64
+		formatString: 0
+		lineageTag: eb5608f4-74d6-5b44-9046-1cf67710dc83
+		summarizeBy: none
+		sourceColumn: fiscal_year
+
+	column ads_promotions_pct
+		dataType: double
+		formatString: 0.00%
+		lineageTag: 9836beee-de77-55cf-b829-6d8b45b84fed
+		summarizeBy: none
+		sourceColumn: ads_promotions_pct
+
+	column other_operational_expense_pct
+		dataType: double
+		formatString: 0.00%
+		lineageTag: cb00c0bc-cc3f-5821-ba94-ce9a071e0444
+		summarizeBy: none
+		sourceColumn: other_operational_expense_pct
+
+	partition fact_opex_rates = m
+		mode: import
+		source =
+				let
+				    FilePath = pExcelFolder & "\operating-expenses-table.xlsx",
+				    Source = Excel.Workbook(File.Contents(FilePath), null, true),
+				    Sheet = Source{[Item="Sheet1", Kind="Sheet"]}[Data],
+				    Promoted = Table.PromoteHeaders(Sheet, [PromoteAllScalars=true]),
+				    NonEmpty = Table.SelectRows(Promoted, each [market] <> null and Text.Trim(Text.From([market])) <> ""),
+				    Typed = Table.TransformColumnTypes(NonEmpty, {
+				        {"market", type text},
+				        {"fiscal_year", Int64.Type},
+				        {"ads_promotions_pct", type number},
+				        {"other_operational_expense_pct", type number}
+				    }),
+				    Trimmed = Table.TransformColumns(Typed, {{"market", Text.Trim, type text}}),
+				    MaxAds = List.Max(Trimmed[ads_promotions_pct]),
+				    MaxOth = List.Max(Trimmed[other_operational_expense_pct]),
+				    ScaleChk = if MaxAds > 1 or MaxOth > 1 then error "OpEx rate scale exceeds 1.0! Expected decimal ratios." else Trimmed,
+				    Grp = Table.Group(ScaleChk, {"market", "fiscal_year"}, {{"cnt", each Table.RowCount(_), Int64.Type}}),
+				    DupChk = if List.Max(Grp[cnt]) > 1 then error "Duplicate (market, fiscal_year) in operating-expenses-table.xlsx!" else ScaleChk
+				in
+				    DupChk
+

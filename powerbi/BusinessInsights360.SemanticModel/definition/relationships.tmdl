@@ -1,0 +1,64 @@
+relationship 87cc0197-331c-51a4-9b18-eb254bdd2996
+	fromColumn: dim_customer.market
+	toColumn: dim_market.market
+
+relationship f3673f0e-a724-518e-8f81-cc29b0103110
+	fromColumn: dim_market.sub_zone
+	toColumn: dim_sub_zone.sub_zone
+
+relationship 646034cd-e7a1-5088-a308-357c21222c7a
+	fromColumn: dim_product.category
+	toColumn: dim_category.category
+
+relationship d4680018-c26e-5bf6-b6f3-a7916675ced5
+	fromColumn: fact_act_est.customer_code
+	toColumn: dim_customer.customer_code
+
+relationship 76e9cc12-9d88-5b4f-b330-c398d9400fe6
+	fromColumn: fact_act_est.product_code
+	toColumn: dim_product.product_code
+
+relationship b79bd3af-f505-5dbc-a083-df9231b330ad
+	fromColumn: fact_act_est.month_start
+	toColumn: dim_date.Date
+
+relationship 687b6c45-72b0-5292-bac6-1eee14fe28e8
+	fromColumn: fact_target_market.month_start
+	toColumn: dim_date.Date
+
+relationship 2e07cab7-57d0-5e1d-b4e0-57c939448167
+	fromColumn: fact_target_market.market
+	toColumn: dim_market.market
+
+relationship a566f86d-6bd3-57b2-9e8f-a3d25589d82a
+	fromColumn: fact_opex_rates.market
+	toColumn: dim_market.market
+
+relationship 3b91cba9-7dcc-5075-a5e6-8921cf3fd177
+	fromColumn: fact_opex_rates.fiscal_year
+	toColumn: dim_fiscal_year.fiscal_year
+
+relationship d5b96a8b-1095-53a3-9519-d14f5a65b99e
+	fromColumn: fact_market_total.fiscal_year
+	toColumn: dim_fiscal_year.fiscal_year
+
+relationship c695c71c-dc3a-5365-9b2b-067b4e52df42
+	fromColumn: fact_market_total.sub_zone
+	toColumn: dim_sub_zone.sub_zone
+
+relationship 738789c7-60cd-5afc-96b0-391c6b0f18cc
+	fromColumn: fact_market_total.category
+	toColumn: dim_category.category
+
+relationship de695cf5-22d0-5e38-9e8c-43424d7b1f4b
+	fromColumn: fact_market_share.fiscal_year
+	toColumn: dim_fiscal_year.fiscal_year
+
+relationship 9d34ac06-6e6c-52e1-b675-c0a343aaeaf0
+	fromColumn: fact_market_share.sub_zone
+	toColumn: dim_sub_zone.sub_zone
+
+relationship 190bad39-dd6a-5bf7-aa71-01bbb2c4007a
+	fromColumn: fact_market_share.category
+	toColumn: dim_category.category
+

@@ -1,0 +1,417 @@
+/// Dedicated measures table (Base Mode — zero fabricated GDB056 financials).
+table _Measures
+	lineageTag: 062c2dfb-a742-5c3d-bd61-e384753c0370
+
+	measure 'Last Refresh Label' = COALESCE(MAX(LastRefresh[last_refresh_label]), "Refresh date unavailable")
+		displayFolder: '00 Metadata & Labels'
+		lineageTag: 3b780abd-b41a-57a6-8af7-1c5d3693fec7
+
+	measure 'Actual Cutoff Date' =
+			VAR rawVal =
+			    CALCULATE(
+			        MAX(etl_metadata[metadata_value]),
+			        etl_metadata[metadata_key] = "last_actual_month"
+			    )
+			RETURN IF(NOT ISBLANK(rawVal), DATEVALUE(rawVal), BLANK())
+		formatString: yyyy-mm-dd
+		displayFolder: '00 Metadata & Labels'
+		lineageTag: 3a1cf6c0-0bc3-56ab-9c1c-c5df6ecece91
+
+	measure 'Actual Cutoff Label' =
+			VAR cDate = [Actual Cutoff Date]
+			RETURN
+			    IF(
+			        ISBLANK(cDate),
+			        "Actual cutoff unknown",
+			        "Actuals thru " & FORMAT(cDate, "MMM yyyy") & " | Est. uses Forecast for future months"
+			    )
+		displayFolder: '00 Metadata & Labels'
+		lineageTag: e8ab2025-a186-51e3-aeef-4f0a617c3414
+
+	measure 'Data Mode Banner' = "BASE MODE: Quantities, Forecast Accuracy, Targets, OpEx Rates & Market Share are LIVE. Actual $, Gross Margin & Net Profit are PENDING authorized GDB056 tables."
+		displayFolder: '00 Metadata & Labels'
+		lineageTag: 123caee3-70a0-5506-a882-92bb083f0fa2
+
+	measure 'Report Scope Subtitle' = [Last Refresh Label] & "  |  " & [Actual Cutoff Label] & "  |  Currency: USD ($M)  |  Volume: Units"
+		displayFolder: '00 Metadata & Labels'
+		lineageTag: 474607e3-b1a7-5f18-9d63-ec1f3ece5c1c
+
+	measure 'Actual Sold Qty' = CALCULATE(SUM(fact_act_est[sold_quantity]), fact_act_est[has_actual] = 1)
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: 21eeaebc-1a24-59cd-8d41-02aee332e836
+
+	measure 'Forecast Qty (All Months)' = CALCULATE(SUM(fact_act_est[forecast_quantity]), fact_act_est[has_forecast] = 1)
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: 20e358c9-a598-5301-b0cd-38dfb36ed842
+
+	measure 'Elapsed Actual Qty' = CALCULATE(SUM(fact_act_est[elapsed_sold_qty_for_fa]), fact_act_est[is_elapsed_month] = 1)
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: 86659aaa-431d-54b1-ab13-d9bea508795c
+
+	measure 'Elapsed Forecast Qty' = CALCULATE(SUM(fact_act_est[elapsed_fc_qty_for_fa]), fact_act_est[is_elapsed_month] = 1)
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: 7ad12c42-ad3e-5345-83da-433d8efee054
+
+	measure 'Future Forecast Qty' = CALCULATE(SUM(fact_act_est[forecast_quantity]), fact_act_est[is_elapsed_month] = 0, fact_act_est[has_forecast] = 1)
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: 86f19f11-2ec9-56ba-af52-321aaaaeaba7
+
+	/// Actuals in elapsed months + Forecast in future months only (FY2022 = 90,296,019 for reference snapshot).
+	measure 'Est Qty (Act + Future Fcst)' = SUM(fact_act_est[effective_est_qty])
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: eeadc9ee-74da-5008-8633-902767cb85cf
+
+	measure 'Qty Period Label' =
+			VAR FutureRows = CALCULATE(COUNTROWS(fact_act_est), fact_act_est[is_future_forecast_only] = 1)
+			RETURN IF(FutureRows > 0, "Est. (Actual + Forecast)", "Actual")
+		displayFolder: '01 Quantities'
+		lineageTag: b89b89d9-591e-5cf9-9ec2-99e967351b95
+
+	measure 'Actual Sold Qty PY' = CALCULATE([Actual Sold Qty], SAMEPERIODLASTYEAR(dim_date[Date]))
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: 097e41be-922a-5ac2-8000-29233856ad30
+
+	measure 'Est Qty PY' = CALCULATE([Est Qty (Act + Future Fcst)], SAMEPERIODLASTYEAR(dim_date[Date]))
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: e5f59116-e941-5144-9d38-60f2b911dfe0
+
+	measure 'Elapsed Actual Qty PY' =
+			VAR ElapsedMonths =
+			    CALCULATETABLE(
+			        VALUES(dim_date[fiscal_month_num]),
+			        fact_act_est[is_elapsed_month] = 1
+			    )
+			VAR SelFY = MAX(dim_date[fiscal_year])
+			RETURN
+			    CALCULATE(
+			        [Actual Sold Qty],
+			        REMOVEFILTERS(dim_date),
+			        dim_date[fiscal_year] = SelFY - 1,
+			        dim_date[fiscal_month_num] IN ElapsedMonths
+			    )
+		formatString: #,##0
+		displayFolder: '01 Quantities'
+		lineageTag: 9bee4cae-54f6-5765-ae60-de3b04922126
+
+	measure 'Qty YoY Change (Equal Coverage)' =
+			VAR Cur = [Elapsed Actual Qty]
+			VAR Pri = [Elapsed Actual Qty PY]
+			RETURN IF(NOT ISBLANK(Cur) && NOT ISBLANK(Pri), Cur - Pri, BLANK())
+		formatString: +#,##0;-#,##0;0
+		displayFolder: '01 Quantities'
+		lineageTag: c7ac97b5-9072-559b-9d61-455ee5854613
+
+	measure 'Qty YoY % (Equal Coverage)' = DIVIDE([Qty YoY Change (Equal Coverage)], [Elapsed Actual Qty PY], BLANK())
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: '01 Quantities'
+		lineageTag: 2f8e94d1-4afe-51ab-8ae1-b80f4204fc7d
+
+	measure 'Qty Contribution %' =
+			VAR TotalAll = CALCULATE([Actual Sold Qty], ALLSELECTED(dim_customer), ALLSELECTED(dim_market), ALLSELECTED(dim_product))
+			RETURN DIVIDE([Actual Sold Qty], TotalAll, BLANK())
+		formatString: 0.0%
+		displayFolder: '01 Quantities'
+		lineageTag: bf399240-cfe0-542f-b884-e0be770caad6
+
+	measure 'Net Error (Units)' =
+			SUMX(
+			    FILTER(fact_act_est, fact_act_est[is_elapsed_month] = 1),
+			    COALESCE(fact_act_est[elapsed_fc_qty_for_fa], 0) - COALESCE(fact_act_est[elapsed_sold_qty_for_fa], 0)
+			)
+		formatString: +#,##0;-#,##0;0
+		displayFolder: '02 Supply Chain'
+		lineageTag: b71c7c66-e468-534c-a8da-2922a3c0ce3a
+
+	measure 'Abs Error (Units)' =
+			SUMX(
+			    FILTER(fact_act_est, fact_act_est[is_elapsed_month] = 1),
+			    ABS(COALESCE(fact_act_est[elapsed_fc_qty_for_fa], 0) - COALESCE(fact_act_est[elapsed_sold_qty_for_fa], 0))
+			)
+		formatString: #,##0
+		displayFolder: '02 Supply Chain'
+		lineageTag: 94fbd79d-fc97-50ae-b399-e33a020ea351
+
+	measure 'Net Error %' = DIVIDE([Net Error (Units)], [Elapsed Forecast Qty], BLANK())
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: '02 Supply Chain'
+		lineageTag: feb53cc0-40c7-5f08-8efb-2caff530e846
+
+	measure 'Abs Error %' = DIVIDE([Abs Error (Units)], [Elapsed Forecast Qty], BLANK())
+		formatString: 0.0%
+		displayFolder: '02 Supply Chain'
+		lineageTag: 251c2d41-615c-5415-a0f0-ebeb6f827c97
+
+	/// MAX(0, 1 - AbsError/Forecast) over elapsed months only.
+	measure 'Forecast Accuracy %' =
+			VAR FcQty = [Elapsed Forecast Qty]
+			VAR AbsErr = [Abs Error (Units)]
+			RETURN
+			    IF(
+			        ISBLANK(FcQty) || FcQty <= 0,
+			        BLANK(),
+			        MAX(0, 1 - DIVIDE(AbsErr, FcQty, BLANK()))
+			    )
+		formatString: 0.0%
+		displayFolder: '02 Supply Chain'
+		lineageTag: 438fb980-2344-575c-8284-967b2d973f30
+
+	measure 'FA % Status Reason' =
+			VAR FcQty = [Elapsed Forecast Qty]
+			VAR FutureOnly = CALCULATE(COUNTROWS(fact_act_est), fact_act_est[is_elapsed_month] = 0)
+			RETURN
+			    SWITCH(
+			        TRUE(),
+			        ISBLANK(FcQty) && FutureOnly > 0, "Unscored (Future Forecast Month)",
+			        ISBLANK(FcQty) || FcQty = 0, "Unavailable (Zero/Missing Forecast)",
+			        "Scored (Elapsed Months Only)"
+			    )
+		displayFolder: '02 Supply Chain'
+		lineageTag: 31893b94-e52e-5b8a-a6c8-6e537851084d
+
+	measure 'FA % PY' = CALCULATE([Forecast Accuracy %], SAMEPERIODLASTYEAR(dim_date[Date]))
+		formatString: 0.0%
+		displayFolder: '02 Supply Chain'
+		lineageTag: d2c34bdc-2b4e-5d54-a752-e7c3b4a3d2de
+
+	measure 'FA % YoY Change (pp)' =
+			VAR Cur = [Forecast Accuracy %]
+			VAR Pri = [FA % PY]
+			RETURN IF(NOT ISBLANK(Cur) && NOT ISBLANK(Pri), Cur - Pri, BLANK())
+		formatString: +0.0%;-0.0%;0.0%
+		displayFolder: '02 Supply Chain'
+		lineageTag: 80e2f9ef-2020-5969-9020-bd5578ab5cf6
+
+	measure 'Bias Risk Flag' =
+			VAR Err = [Net Error (Units)]
+			VAR FcQty = [Elapsed Forecast Qty]
+			RETURN
+			    SWITCH(
+			        TRUE(),
+			        ISBLANK(FcQty) || FcQty <= 0, "N/A",
+			        Err > 0, "Excess Inventory (EI)",
+			        Err < 0, "Out of Stock (OOS)",
+			        "Balanced Bias"
+			    )
+		displayFolder: '02 Supply Chain'
+		lineageTag: a242c1c5-21dc-5016-83a9-0136d81f6d4c
+
+	measure 'Bias Risk Icon' =
+			VAR Err = [Net Error (Units)]
+			VAR FcQty = [Elapsed Forecast Qty]
+			RETURN
+			    SWITCH(
+			        TRUE(),
+			        ISBLANK(FcQty) || FcQty <= 0, "-",
+			        Err > 0, "▲ EI",
+			        Err < 0, "▼ OOS",
+			        "● Balanced"
+			    )
+		displayFolder: '02 Supply Chain'
+		lineageTag: 428ecd15-91f9-5669-97e6-450f67efddef
+
+	measure 'Target NS (FY22 Market Grain)' =
+			IF(
+			    ISFILTERED(dim_product[product]) || ISFILTERED(dim_product[product_code]),
+			    BLANK(),
+			    SUM(fact_target_market[ns_target])
+			)
+		formatString: #,##0.00
+		displayFolder: '03 Market Targets (FY22)'
+		lineageTag: 0d81070b-1d33-5832-bc34-626b9e4b3bef
+
+	measure 'Target GM (FY22 Market Grain)' =
+			IF(
+			    ISFILTERED(dim_product[product]) || ISFILTERED(dim_product[product_code]),
+			    BLANK(),
+			    SUM(fact_target_market[gm_target])
+			)
+		formatString: #,##0.00
+		displayFolder: '03 Market Targets (FY22)'
+		lineageTag: 6d58e34c-6b24-52ed-ad62-67a6c2b731a9
+
+	measure 'Target NP (FY22 Market Grain)' =
+			IF(
+			    ISFILTERED(dim_product[product]) || ISFILTERED(dim_product[product_code]),
+			    BLANK(),
+			    SUM(fact_target_market[np_target])
+			)
+		formatString: #,##0.00
+		displayFolder: '03 Market Targets (FY22)'
+		lineageTag: bbb08bbe-01d2-5021-b998-db17c77a58a1
+
+	measure 'Target GM %' = DIVIDE([Target GM (FY22 Market Grain)], [Target NS (FY22 Market Grain)], BLANK())
+		formatString: 0.0%
+		displayFolder: '03 Market Targets (FY22)'
+		lineageTag: 806bbfe5-928b-5a1c-8d08-e15067edb0e9
+
+	measure 'Target NP %' = DIVIDE([Target NP (FY22 Market Grain)], [Target NS (FY22 Market Grain)], BLANK())
+		formatString: 0.0%
+		displayFolder: '03 Market Targets (FY22)'
+		lineageTag: 37d5a8ba-4988-55ae-bf5b-22fcd0882caa
+
+	measure 'Target Context Message' =
+			SWITCH(
+			    TRUE(),
+			    ISFILTERED(dim_product[product]) || ISFILTERED(dim_product[product_code]),
+			        "Targets unavailable at product grain (market-month only)",
+			    ISFILTERED(dim_customer[customer]) || ISFILTERED(dim_customer[customer_code]),
+			        "Parent market target shown as context (not allocated to customer)",
+			    ISBLANK([Target NS (FY22 Market Grain)]),
+			        "No target for selected period/market (FY2022 only; Columbia missing Dec/Apr/Aug)",
+			    "FY2022 market-month target (confirm INR vs USD source format)"
+			)
+		displayFolder: '03 Market Targets (FY22)'
+		lineageTag: 82703330-c02f-5302-a7f7-3f9717d90046
+
+	measure 'Ads & Promo Rate %' =
+			IF(
+			    ISFILTERED(dim_date[fiscal_year]) && NOT ISFILTERED(dim_fiscal_year[fiscal_year]),
+			    CALCULATE(
+			        AVERAGE(fact_opex_rates[ads_promotions_pct]),
+			        TREATAS(VALUES(dim_date[fiscal_year]), dim_fiscal_year[fiscal_year])
+			    ),
+			    AVERAGE(fact_opex_rates[ads_promotions_pct])
+			)
+		formatString: 0.00%
+		displayFolder: '04 OpEx Rates'
+		lineageTag: 5d942fd7-cc92-5bac-8637-2fe3ec32d636
+
+	measure 'Other OpEx Rate %' =
+			IF(
+			    ISFILTERED(dim_date[fiscal_year]) && NOT ISFILTERED(dim_fiscal_year[fiscal_year]),
+			    CALCULATE(
+			        AVERAGE(fact_opex_rates[other_operational_expense_pct]),
+			        TREATAS(VALUES(dim_date[fiscal_year]), dim_fiscal_year[fiscal_year])
+			    ),
+			    AVERAGE(fact_opex_rates[other_operational_expense_pct])
+			)
+		formatString: 0.00%
+		displayFolder: '04 OpEx Rates'
+		lineageTag: eccea276-9075-5503-a0a4-d972d9cb0be2
+
+	measure 'OpEx Rates Loaded Count' = COUNTROWS(fact_opex_rates)
+		formatString: #,##0
+		displayFolder: '04 OpEx Rates'
+		lineageTag: 44798723-f3da-575c-821f-9064c50cb21c
+
+	measure 'Total Market Sales $M' =
+			IF(
+			    ISFILTERED(dim_date[month_name_short]) || ISFILTERED(dim_date[month_year_label]),
+			    BLANK(),
+			    IF(
+			        ISFILTERED(dim_date[fiscal_year]) && NOT ISFILTERED(dim_fiscal_year[fiscal_year]),
+			        CALCULATE(
+			            SUM(fact_market_total[total_market_sales_usd_m]),
+			            TREATAS(VALUES(dim_date[fiscal_year]), dim_fiscal_year[fiscal_year])
+			        ),
+			        SUM(fact_market_total[total_market_sales_usd_m])
+			    )
+			)
+		formatString: $#,##0.0
+		displayFolder: '05 Market Share'
+		lineageTag: f42d54e7-4a62-598c-8cb6-af6dc72364be
+
+	measure 'Manufacturer Sales $M' =
+			IF(
+			    ISFILTERED(dim_date[month_name_short]) || ISFILTERED(dim_date[month_year_label]),
+			    BLANK(),
+			    IF(
+			        ISFILTERED(dim_date[fiscal_year]) && NOT ISFILTERED(dim_fiscal_year[fiscal_year]),
+			        CALCULATE(
+			            SUM(fact_market_share[sales_usd_m]),
+			            TREATAS(VALUES(dim_date[fiscal_year]), dim_fiscal_year[fiscal_year])
+			        ),
+			        SUM(fact_market_share[sales_usd_m])
+			    )
+			)
+		formatString: $#,##0.0
+		displayFolder: '05 Market Share'
+		lineageTag: 90a23c1f-e2b7-5ffb-94cf-e91bf06a94e7
+
+	measure 'Market Share %' = DIVIDE([Manufacturer Sales $M], [Total Market Sales $M], BLANK())
+		formatString: 0.0%
+		displayFolder: '05 Market Share'
+		lineageTag: a53ce068-5904-51d6-a6ad-f433f90a0fec
+
+	measure 'AtliQ Market Share %' =
+			VAR AtliqSales = CALCULATE([Manufacturer Sales $M], fact_market_share[manufacturer] = "AtliQ")
+			RETURN DIVIDE(AtliqSales, [Total Market Sales $M], BLANK())
+		formatString: 0.0%
+		displayFolder: '05 Market Share'
+		lineageTag: 975ed079-a493-5a7f-991f-8ca25d098160
+
+	measure 'Market Share Coverage Check %' =
+			VAR SumAll = CALCULATE([Manufacturer Sales $M], REMOVEFILTERS(fact_market_share[manufacturer]))
+			RETURN DIVIDE(SumAll, [Total Market Sales $M], BLANK())
+		formatString: 0.0%
+		displayFolder: '05 Market Share'
+		lineageTag: 61f4a75b-1e85-54ee-b00b-7cdfb8b46549
+
+	measure 'Market Share Scope Note' =
+			IF(
+			    ISFILTERED(dim_date[month_name_short]) || ISFILTERED(dim_date[month_year_label]),
+			    "Market share is annual FY data — clear month filter to display.",
+			    "Annual FY market share (USD $M). NE / Personal Desktop / FY2019 AtliQ cell is blank in source."
+			)
+		displayFolder: '05 Market Share'
+		lineageTag: 6f259f27-bc22-5e1e-844d-827b8edd3bc2
+
+	measure 'Selected Benchmark' = SELECTEDVALUE(BenchmarkSelector[Benchmark], "LY")
+		displayFolder: '06 Selectors & Ranking'
+		lineageTag: 15e08c4d-de61-5fd0-b1e4-6f45ad15ed9e
+
+	measure 'Selected Profit Metric' = SELECTEDVALUE(ProfitMetricToggle[Metric], "GM %")
+		displayFolder: '06 Selectors & Ranking'
+		lineageTag: 0c92f6ff-e6ba-5773-8898-c51fa240540c
+
+	measure 'Selected Tolerance (pp)' = SELECTEDVALUE(TolerancePP[Value], 5.0)
+		formatString: 0.0
+		displayFolder: '06 Selectors & Ranking'
+		lineageTag: b3e2e92c-96e7-552d-8589-45ef399af7ff
+
+	measure 'Selected Top/Bottom Mode' = SELECTEDVALUE(TopBottomSelector[Mode], "Top 5")
+		displayFolder: '06 Selectors & Ranking'
+		lineageTag: 9d440b74-99d7-5210-a15c-5a108c61248b
+
+	measure 'Customer Qty Rank Top' = RANKX(ALLSELECTED(dim_customer[customer_code]), [Actual Sold Qty], , DESC, DENSE)
+		formatString: #,##0
+		displayFolder: '06 Selectors & Ranking'
+		lineageTag: 50a54ef0-3598-5003-9710-98c144ce359d
+
+	measure 'Product Qty Rank Top' = RANKX(ALLSELECTED(dim_product[product_code]), [Actual Sold Qty], , DESC, DENSE)
+		formatString: #,##0
+		displayFolder: '06 Selectors & Ranking'
+		lineageTag: 71229fa7-2a1b-53e6-bc90-4cfe05311e83
+
+	measure 'Finance Pending Message' = "Pending GDB056 (gross price, pre/post deductions, mfg & freight costs). No fabricated $ shown. See docs/data-gaps.md."
+		displayFolder: '07 Pending GDB056'
+		lineageTag: 410544fb-0265-538a-bbbb-63243df95787
+
+	measure 'Marketing Metric Status' = "Selected: " & [Selected Profit Metric] & " — actual profitability % pending GDB056. Showing verified Volume & OpEx Rate %."
+		displayFolder: '07 Pending GDB056'
+		lineageTag: 2b3b7479-022a-595b-953a-77a88c62c190
+
+	column Placeholder
+		dataType: int64
+		isHidden
+		lineageTag: e0d3aace-3a72-59f4-b2c9-28d01516aca6
+		summarizeBy: none
+		sourceColumn: Placeholder
+
+	partition _Measures = m
+		mode: import
+		source =
+				let
+				    Source = Table.FromRows(Json.Document(Binary.Decompress(Binary.FromText("i45WMlSKjQUA", BinaryEncoding.Base64), Compression.Deflate)), let _t = ((type nullable text) meta [Serialized.Text = true]) in type table [Placeholder = _t]),
+				    Typed = Table.TransformColumnTypes(Source,{{"Placeholder", Int64.Type}})
+				in
+				    Typed
+

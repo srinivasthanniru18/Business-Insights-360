@@ -1,0 +1,29 @@
+/// Captures local IST refresh timestamp on every Power BI refresh.
+table LastRefresh
+	lineageTag: d4c3102e-db02-50dc-8dcd-599c0c7aa0fb
+
+	column last_refresh_ist
+		dataType: dateTime
+		formatString: dd MMM yyyy HH:mm
+		lineageTag: 43500fd4-5ede-5c16-a79a-9846b1e0e25a
+		summarizeBy: none
+		sourceColumn: last_refresh_ist
+
+	column last_refresh_label
+		dataType: string
+		lineageTag: dca9c9d0-d189-5ade-a07e-66d765e035e8
+		summarizeBy: none
+		sourceColumn: last_refresh_label
+
+	partition LastRefresh = m
+		mode: import
+		source =
+				let
+				    NowLocal = DateTimeZone.SwitchZone(DateTimeZone.UtcNow(), 5, 30),
+				    Tbl = #table(
+				        type table [last_refresh_ist = datetime, last_refresh_label = text],
+				        {{DateTimeZone.RemoveZone(NowLocal), "Refreshed: " & DateTimeZone.ToText(NowLocal, "dd MMM yyyy HH:mm") & " IST"}}
+				    )
+				in
+				    Tbl
+

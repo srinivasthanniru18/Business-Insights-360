@@ -1,0 +1,18 @@
+/// Disconnected selector for Top 5 vs Bottom 5 rankings.
+table TopBottomSelector
+	lineageTag: d3631d4c-6f3f-548c-ab9c-baf1986c0b1e
+
+	column Mode
+		lineageTag: 3aec88c8-e74d-4ad0-8103-9625ca9ebff7
+		isNameInferred
+		sourceColumn: [Mode]
+
+	column Sort
+		lineageTag: 2eaa42f6-d622-4df5-82aa-1c6a6dabd454
+		isNameInferred
+		sourceColumn: [Sort]
+
+	partition TopBottomSelector = calculated
+		mode: import
+		source = DATATABLE("Mode", STRING, "Sort", INTEGER, {{"Top 5", 1}, {"Bottom 5", 2}})
+

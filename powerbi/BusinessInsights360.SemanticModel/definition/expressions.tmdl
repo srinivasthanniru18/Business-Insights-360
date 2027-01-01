@@ -1,0 +1,18 @@
+expression pServer = "localhost:3306" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 976abaf9-3b98-5635-bb4b-9c4f04489dde
+
+	annotation PBI_ResultType = Text
+
+expression pRawDatabase = "gdb041" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: c754607a-acd3-5abb-9e93-172fe9867d22
+
+expression pReportingDatabase = "bi360" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: 9dc8e286-1a48-5300-83c1-363c0b292867
+
+	annotation PBI_ResultType = Text
+
+expression pExcelFolder = "C:\\Users\\thann\\OneDrive\\Desktop\\bi360\\reference\\upstream\\DataSet" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+	lineageTag: e55be906-9c1c-50c5-8f96-de1aff9ada13
+
+	annotation PBI_ResultType = Text
+

@@ -1,0 +1,119 @@
+/// Aligned actual-vs-forecast fact from bi360.fact_act_est (1,920,810 keys; future months kept unscored).
+table fact_act_est
+	lineageTag: c423f394-5508-5d1b-9280-0b30e17a18cc
+
+	column month_start
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 79a1f896-7cd5-5dfb-b5c3-5f9ae66a5664
+		summarizeBy: none
+		sourceColumn: month_start
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column fiscal_year
+		dataType: int64
+		formatString: 0
+		lineageTag: c088b6bf-62fb-57c1-b0cd-f8694c8afbd6
+		summarizeBy: none
+		sourceColumn: fiscal_year
+
+	column product_code
+		dataType: string
+		lineageTag: c0e051ba-68b1-5a9e-be70-8df9023720ba
+		summarizeBy: none
+		sourceColumn: product_code
+
+	column customer_code
+		dataType: string
+		lineageTag: e888268a-60bb-5671-af67-61a3c475570a
+		summarizeBy: none
+		sourceColumn: customer_code
+
+	column sold_quantity
+		dataType: int64
+		formatString: #,##0
+		lineageTag: fdf06437-0cbf-51c4-b2dd-5171470a99fd
+		summarizeBy: sum
+		sourceColumn: sold_quantity
+
+	column forecast_quantity
+		dataType: int64
+		formatString: #,##0
+		lineageTag: d11ffb77-3f09-5a9f-a7fd-67932097eb26
+		summarizeBy: sum
+		sourceColumn: forecast_quantity
+
+	column has_actual
+		dataType: int64
+		formatString: 0
+		lineageTag: 20a70783-de6f-5369-bea6-4a1a23a447c0
+		summarizeBy: none
+		sourceColumn: has_actual
+
+	column has_forecast
+		dataType: int64
+		formatString: 0
+		lineageTag: 23a8eece-d3b4-5981-8173-8c6aa5d0233b
+		summarizeBy: none
+		sourceColumn: has_forecast
+
+	column is_elapsed_month
+		dataType: int64
+		formatString: 0
+		lineageTag: e934f858-a259-5cf3-9904-d03b398e7915
+		summarizeBy: none
+		sourceColumn: is_elapsed_month
+
+	column is_future_forecast_only
+		dataType: int64
+		formatString: 0
+		lineageTag: 5ee193e0-7853-59a3-8264-0a408fdb38a8
+		summarizeBy: none
+		sourceColumn: is_future_forecast_only
+
+	column elapsed_sold_qty_for_fa
+		dataType: int64
+		formatString: #,##0
+		lineageTag: 8143c043-bf3e-5f11-b576-76757b3dfb4d
+		summarizeBy: sum
+		sourceColumn: elapsed_sold_qty_for_fa
+
+	column elapsed_fc_qty_for_fa
+		dataType: int64
+		formatString: #,##0
+		lineageTag: 859b3e4b-c04d-5277-bc9a-ea6bae2c1b3f
+		summarizeBy: sum
+		sourceColumn: elapsed_fc_qty_for_fa
+
+	column effective_est_qty
+		dataType: int64
+		formatString: #,##0
+		lineageTag: 74e6bd09-a9b1-5ba3-ae00-079b46fa0071
+		summarizeBy: sum
+		sourceColumn: effective_est_qty
+
+	partition fact_act_est = m
+		mode: import
+		source =
+				let
+				    Source = MySQL.Database(pServer, pReportingDatabase, [ReturnSingleDatabase=true]),
+				    Nav = Source{[Schema=pReportingDatabase, Item="fact_act_est"]}[Data],
+				    Typed = Table.TransformColumnTypes(Nav, {
+				        {"month_start", type date},
+				        {"fiscal_year", Int64.Type},
+				        {"product_code", type text},
+				        {"customer_code", type text},
+				        {"sold_quantity", Int64.Type},
+				        {"forecast_quantity", Int64.Type},
+				        {"has_actual", Int64.Type},
+				        {"has_forecast", Int64.Type},
+				        {"is_elapsed_month", Int64.Type},
+				        {"is_future_forecast_only", Int64.Type},
+				        {"elapsed_sold_qty_for_fa", Int64.Type},
+				        {"elapsed_fc_qty_for_fa", Int64.Type},
+				        {"effective_est_qty", Int64.Type}
+				    })
+				in
+				    Typed
+

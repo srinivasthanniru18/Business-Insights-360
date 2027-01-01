@@ -1,0 +1,150 @@
+/// Contiguous daily fiscal calendar (Sep-Aug). Cutoff 2021-12-01 matches gdb041; DAX also reads dynamic etl_metadata.
+table dim_date
+	lineageTag: 3df8fa3a-e984-5097-8439-9b31b311a083
+	dataCategory: Time
+
+	column Date
+		dataType: dateTime
+		isKey
+		formatString: yyyy-mm-dd
+		lineageTag: 3c646df6-23c1-5ebc-a2ba-910277c799c5
+		summarizeBy: none
+		sourceColumn: Date
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column month_start
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: 10e6cb02-b231-547f-9b78-10d7ffea4124
+		summarizeBy: none
+		sourceColumn: month_start
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column calendar_year
+		dataType: int64
+		formatString: 0
+		lineageTag: 2f3d41cf-8161-5eb6-838e-6080228dd5a9
+		summarizeBy: none
+		sourceColumn: calendar_year
+
+	column calendar_month_num
+		dataType: int64
+		formatString: 0
+		lineageTag: 48b2f3c3-dadb-5b59-888f-9be4b3a454d2
+		summarizeBy: none
+		sourceColumn: calendar_month_num
+
+	column month_name_short
+		dataType: string
+		lineageTag: 33cf5a82-4286-576d-a812-4edaed05e143
+		summarizeBy: none
+		sourceColumn: month_name_short
+		sortByColumn: fiscal_month_num
+
+	column month_year_label
+		dataType: string
+		lineageTag: 95fab556-e705-5ebe-af46-99bd7a0566fd
+		summarizeBy: none
+		sourceColumn: month_year_label
+		sortByColumn: month_start
+
+	column fiscal_year
+		dataType: int64
+		formatString: 0
+		lineageTag: e685bc22-e9e1-5346-acbd-178b97b8e250
+		summarizeBy: none
+		sourceColumn: fiscal_year
+
+	column fiscal_year_label
+		dataType: string
+		lineageTag: 59eb5d5d-eb9d-59c1-b8d2-a9d0e704d17c
+		summarizeBy: none
+		sourceColumn: fiscal_year_label
+		sortByColumn: fiscal_year
+
+	column fiscal_month_num
+		dataType: int64
+		formatString: 0
+		lineageTag: eafb376f-997e-596a-897e-d50f6507d400
+		summarizeBy: none
+		sourceColumn: fiscal_month_num
+
+	column fiscal_quarter_num
+		dataType: int64
+		formatString: 0
+		lineageTag: 03357970-9485-585f-970c-6d10c5fb9135
+		summarizeBy: none
+		sourceColumn: fiscal_quarter_num
+
+	column fiscal_quarter
+		dataType: string
+		lineageTag: 5673275f-48f7-57fb-8d03-0d901bd43960
+		summarizeBy: none
+		sourceColumn: fiscal_quarter
+		sortByColumn: fiscal_quarter_num
+
+	column fiscal_half
+		dataType: string
+		lineageTag: 04edd8f1-5944-5a3d-bd87-9a48506d690b
+		summarizeBy: none
+		sourceColumn: fiscal_half
+
+	column is_elapsed_month
+		dataType: boolean
+		lineageTag: dc62009c-2843-5bdd-a59c-7673419cb2cb
+		summarizeBy: none
+		sourceColumn: is_elapsed_month
+
+	column ytd_ytg_flag
+		dataType: string
+		lineageTag: 222b9e3f-41d7-5ea4-bee8-7a1c9da4ecac
+		summarizeBy: none
+		sourceColumn: ytd_ytg_flag
+
+	hierarchy 'Fiscal Calendar'
+		lineageTag: e4b311a1-ca0a-52b0-89da-a689cb49020d
+
+		level fiscal_year_label
+			lineageTag: 3056796f-66e6-5645-a27d-3b31bdcb80ce
+			column: fiscal_year_label
+
+		level fiscal_quarter
+			lineageTag: 92af6618-9812-5588-800d-7095e06197ac
+			column: fiscal_quarter
+
+		level month_name_short
+			lineageTag: e222ea0e-d162-5614-bfa8-9c2c72711214
+			column: month_name_short
+
+	partition dim_date = m
+		mode: import
+		source =
+				let
+				    StartDate = #date(2017, 9, 1),
+				    EndDate = #date(2023, 8, 31),
+				    DayCount = Duration.Days(EndDate - StartDate) + 1,
+				    DateList = List.Dates(StartDate, DayCount, #duration(1, 0, 0, 0)),
+				    ToTable = Table.FromList(DateList, Splitter.SplitByNothing(), {"Date"}, null, ExtraValues.Error),
+				    SetDate = Table.TransformColumnTypes(ToTable, {{"Date", type date}}),
+				    AddMonthStart = Table.AddColumn(SetDate, "month_start", each Date.StartOfMonth([Date]), type date),
+				    AddCalYear = Table.AddColumn(AddMonthStart, "calendar_year", each Date.Year([Date]), Int64.Type),
+				    AddCalMonth = Table.AddColumn(AddCalYear, "calendar_month_num", each Date.Month([Date]), Int64.Type),
+				    AddMonShort = Table.AddColumn(AddCalMonth, "month_name_short", each Date.ToText([Date], "MMM"), type text),
+				    AddMonYear = Table.AddColumn(AddMonShort, "month_year_label", each Date.ToText([Date], "MMM yyyy"), type text),
+				    AddFYDate = Table.AddColumn(AddMonYear, "fy_shift_date", each Date.AddMonths([Date], 4), type date),
+				    AddFY = Table.AddColumn(AddFYDate, "fiscal_year", each Date.Year([fy_shift_date]), Int64.Type),
+				    AddFYLabel = Table.AddColumn(AddFY, "fiscal_year_label", each "FY" & Text.From([fiscal_year]), type text),
+				    AddFMNum = Table.AddColumn(AddFYLabel, "fiscal_month_num", each Date.Month([fy_shift_date]), Int64.Type),
+				    AddFQNum = Table.AddColumn(AddFMNum, "fiscal_quarter_num", each Date.QuarterOfYear([fy_shift_date]), Int64.Type),
+				    AddFQ = Table.AddColumn(AddFQNum, "fiscal_quarter", each "Q" & Text.From([fiscal_quarter_num]), type text),
+				    AddHalf = Table.AddColumn(AddFQ, "fiscal_half", each if [fiscal_quarter_num] <= 2 then "H1" else "H2", type text),
+				    DropHelper = Table.RemoveColumns(AddHalf, {"fy_shift_date"}),
+				    AddElapsed = Table.AddColumn(DropHelper, "is_elapsed_month", each [month_start] <= #date(2021, 12, 1), type logical),
+				    AddPeriodType = Table.AddColumn(AddElapsed, "ytd_ytg_flag", each if [is_elapsed_month] then "YTD" else "YTG", type text)
+				in
+				    AddPeriodType
+
+	annotation PBI_ResultType = Table
+

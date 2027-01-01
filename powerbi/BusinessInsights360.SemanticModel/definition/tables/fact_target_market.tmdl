@@ -1,0 +1,74 @@
+/// FY2022 market-month targets from targets.xlsx (unallocated; verify INR vs USD formatting in source).
+table fact_target_market
+	lineageTag: 14e564b2-67f3-5895-bf17-ba5c292cf383
+
+	column market
+		dataType: string
+		lineageTag: ce02fee6-0a09-5b1b-b02c-e8a33966d675
+		summarizeBy: none
+		sourceColumn: market
+
+	column month_start
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		lineageTag: f347f641-2cbb-549d-9564-2f854049528b
+		summarizeBy: none
+		sourceColumn: month_start
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column ns_target
+		dataType: double
+		formatString: #,##0.00
+		lineageTag: 2e5508c9-63f0-5a60-8912-2cbd29ae3862
+		summarizeBy: sum
+		sourceColumn: ns_target
+
+	column gm_target
+		dataType: double
+		formatString: #,##0.00
+		lineageTag: 43f63d58-a0ce-5eed-a993-b23be3612a8a
+		summarizeBy: sum
+		sourceColumn: gm_target
+
+	column np_target
+		dataType: double
+		formatString: #,##0.00
+		lineageTag: 5e842a92-9229-5657-8655-204c5efbaf70
+		summarizeBy: sum
+		sourceColumn: np_target
+
+	column fiscal_year
+		dataType: int64
+		formatString: 0
+		lineageTag: 0316900d-b3c7-55aa-9a9c-9fdf20273831
+		summarizeBy: none
+		sourceColumn: fiscal_year
+
+	partition fact_target_market = m
+		mode: import
+		source =
+				let
+				    FilePath = pExcelFolder & "\targets.xlsx",
+				    Source = Excel.Workbook(File.Contents(FilePath), null, true),
+				    Sheet = Source{[Item="NsGmTarget", Kind="Sheet"]}[Data],
+				    Promoted = Table.PromoteHeaders(Sheet, [PromoteAllScalars=true]),
+				    NonEmpty = Table.SelectRows(Promoted, each [market] <> null and Text.Trim(Text.From([market])) <> ""),
+				    Renamed = Table.RenameColumns(NonEmpty, {{"month", "month_start"}}),
+				    Typed = Table.TransformColumnTypes(Renamed, {
+				        {"market", type text},
+				        {"month_start", type date},
+				        {"ns_target", type number},
+				        {"gm_target", type number},
+				        {"np_target", type number}
+				    }),
+				    Trimmed = Table.TransformColumns(Typed, {{"market", Text.Trim, type text}}),
+				    NormDate = Table.TransformColumns(Trimmed, {{"month_start", Date.StartOfMonth, type date}}),
+				    AddFY = Table.AddColumn(NormDate, "fiscal_year", each Date.Year(Date.AddMonths([month_start], 4)), Int64.Type),
+				    Grouped = Table.Group(AddFY, {"market", "month_start"}, {{"dup_count", each Table.RowCount(_), Int64.Type}}),
+				    MergeDup = Table.NestedJoin(AddFY, {"market", "month_start"}, Grouped, {"market", "month_start"}, "dup", JoinKind.LeftOuter),
+				    ExpDup = Table.ExpandTableColumn(MergeDup, "dup", {"dup_count"}, {"dup_key_count"}),
+				    FinalChk = if List.Max(ExpDup[dup_key_count]) > 1 then error "Duplicate (market, month_start) found in targets.xlsx!" else Table.RemoveColumns(ExpDup, {"dup_key_count"})
+				in
+				    FinalChk
+

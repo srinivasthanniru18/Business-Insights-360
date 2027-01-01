@@ -1,0 +1,37 @@
+model Model
+	culture: en-IN
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: en-IN
+	valueFilterBehavior: independent
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation PBI_QueryOrder = ["etl_metadata","LastRefresh","dim_market","dim_customer","dim_product","dim_sub_zone","dim_category","dim_date","dim_fiscal_year","fact_act_est","fact_target_market","fact_opex_rates","fact_market_total","fact_market_share","_Measures","pServer","pRawDatabase","pReportingDatabase","pExcelFolder"]
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_ProTooling = ["DevMode"]
+
+ref table etl_metadata
+ref table LastRefresh
+ref table dim_market
+ref table dim_customer
+ref table dim_product
+ref table dim_sub_zone
+ref table dim_category
+ref table dim_date
+ref table dim_fiscal_year
+ref table fact_act_est
+ref table fact_target_market
+ref table fact_opex_rates
+ref table fact_market_total
+ref table fact_market_share
+ref table BenchmarkSelector
+ref table ProfitMetricToggle
+ref table TopBottomSelector
+ref table TolerancePP
+ref table _Measures
+
+ref cultureInfo en-IN
+

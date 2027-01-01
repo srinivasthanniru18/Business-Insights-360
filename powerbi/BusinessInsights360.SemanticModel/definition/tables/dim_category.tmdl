@@ -1,0 +1,33 @@
+/// Conformed category dimension connecting dim_product and marketshare tables cleanly.
+table dim_category
+	lineageTag: 1bb47eeb-88d3-58cc-8a9f-c5289c715add
+
+	column category
+		dataType: string
+		isKey
+		lineageTag: 9e3f72ce-bedc-5c96-a037-5b2750709a3b
+		summarizeBy: none
+		sourceColumn: category
+
+	column segment
+		dataType: string
+		lineageTag: b25e1115-59d4-5ce5-b79e-5a04f5ed8f8d
+		summarizeBy: none
+		sourceColumn: segment
+
+	column division
+		dataType: string
+		lineageTag: 02e8231f-623c-5361-a1cc-9d2c16582616
+		summarizeBy: none
+		sourceColumn: division
+
+	partition dim_category = m
+		mode: import
+		source =
+				let
+				    Source = Table.SelectColumns(dim_product, {"category", "segment", "division"}),
+				    Unique = Table.Distinct(Source, {"category"}),
+				    Sorted = Table.Sort(Unique, {{"division", Order.Ascending}, {"segment", Order.Ascending}, {"category", Order.Ascending}})
+				in
+				    Sorted
+

@@ -1,0 +1,366 @@
+// ============================================================================
+// Business Insights 360 — BASE MODE DAX MEASURE LIBRARY (100% Refreshable)
+// Author:  Thanniru Srinivas (independent rebuild)
+// Credits: Case by Codebasics; reference layout inspected from Abhilash17br
+// Place all measures inside a dedicated empty table `_Measures` (display folders).
+// Rule:    Always use DIVIDE(..., ..., BLANK()). Never average row-level %.
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// FOLDER: 00 Metadata & Labels
+// ----------------------------------------------------------------------------
+[Last Refresh Label] =
+VAR dt = MAX(LastRefresh[last_refresh_label])
+RETURN COALESCE(dt, "Refresh date unavailable")
+
+[Actual Cutoff Date] =
+VAR rawVal =
+    CALCULATE(
+        MAX(etl_metadata[metadata_value]),
+        etl_metadata[metadata_key] = "last_actual_month"
+    )
+RETURN IF(NOT ISBLANK(rawVal), DATEVALUE(rawVal), BLANK())
+
+[Actual Cutoff Label] =
+VAR cDate = [Actual Cutoff Date]
+RETURN
+    IF(
+        ISBLANK(cDate),
+        "Actual cutoff unknown",
+        "Actuals thru " & FORMAT(cDate, "MMM yyyy") & " | Est. uses Forecast for future months"
+    )
+
+[Data Mode Banner] =
+"BASE MODE: Quantities, Forecast Accuracy, Targets, OpEx Rates & Market Share are LIVE. " &
+"Actual $, Gross Margin & Net Profit are PENDING authorized GDB056 financial tables."
+
+// ----------------------------------------------------------------------------
+// FOLDER: 01 Quantities (Actual, Forecast, Elapsed, Estimate)
+// ----------------------------------------------------------------------------
+[Actual Sold Qty] =
+CALCULATE(
+    SUM(fact_act_est[sold_quantity]),
+    fact_act_est[has_actual] = 1
+)
+
+[Forecast Qty (All Months)] =
+CALCULATE(
+    SUM(fact_act_est[forecast_quantity]),
+    fact_act_est[has_forecast] = 1
+)
+
+[Elapsed Actual Qty] =
+CALCULATE(
+    SUM(fact_act_est[elapsed_sold_qty_for_fa]),
+    fact_act_est[is_elapsed_month] = 1
+)
+
+[Elapsed Forecast Qty] =
+CALCULATE(
+    SUM(fact_act_est[elapsed_fc_qty_for_fa]),
+    fact_act_est[is_elapsed_month] = 1
+)
+
+[Future Forecast Qty] =
+CALCULATE(
+    SUM(fact_act_est[forecast_quantity]),
+    fact_act_est[is_elapsed_month] = 0,
+    fact_act_est[has_forecast] = 1
+)
+
+// Fixes FY2022 Est chart bug! Uses Actuals for elapsed months + Forecast for future months ONLY.
+// Reference snapshot FY2022 = 40,114,946 + 50,181,073 = 90,296,019 units.
+[Est Qty (Act + Future Fcst)] =
+SUM(fact_act_est[effective_est_qty])
+
+[Selected Period Is Estimate] =
+VAR FutureRows =
+    CALCULATE(
+        COUNTROWS(fact_act_est),
+        fact_act_est[is_future_forecast_only] = 1
+    )
+RETURN IF(FutureRows > 0, TRUE(), FALSE())
+
+[Qty Period Label] =
+IF([Selected Period Is Estimate], "Est. (Actual + Forecast)", "Actual")
+
+// Prior Year comparisons on equal month coverage (elapsed vs elapsed, or full est)
+[Actual Sold Qty PY] =
+CALCULATE(
+    [Actual Sold Qty],
+    SAMEPERIODLASTYEAR(dim_date[Date])
+)
+
+[Est Qty PY] =
+CALCULATE(
+    [Est Qty (Act + Future Fcst)],
+    SAMEPERIODLASTYEAR(dim_date[Date])
+)
+
+[Elapsed Actual Qty PY] =
+VAR ElapsedMonths =
+    CALCULATETABLE(
+        VALUES(dim_date[fiscal_month_num]),
+        fact_act_est[is_elapsed_month] = 1
+    )
+VAR SelFY = MAX(dim_date[fiscal_year])
+RETURN
+    CALCULATE(
+        [Actual Sold Qty],
+        REMOVEFILTERS(dim_date),
+        dim_date[fiscal_year] = SelFY - 1,
+        dim_date[fiscal_month_num] IN ElapsedMonths
+    )
+
+[Qty YoY Change (Equal Coverage)] =
+VAR Cur = [Elapsed Actual Qty]
+VAR Pri = [Elapsed Actual Qty PY]
+RETURN IF(NOT ISBLANK(Cur) && NOT ISBLANK(Pri), Cur - Pri, BLANK())
+
+[Qty YoY % (Equal Coverage)] =
+DIVIDE([Qty YoY Change (Equal Coverage)], [Elapsed Actual Qty PY], BLANK())
+
+[Qty Contribution %] =
+VAR TotalAll = CALCULATE([Actual Sold Qty], ALLSELECTED(dim_customer), ALLSELECTED(dim_market), ALLSELECTED(dim_product))
+RETURN DIVIDE([Actual Sold Qty], TotalAll, BLANK())
+
+// ----------------------------------------------------------------------------
+// FOLDER: 02 Supply Chain — Forecast Accuracy & Bias Risk
+// CRITICAL: ABS error calculated at row grain (month, product, customer) BEFORE SUM!
+//           Future forecast-only months NEVER contribute to historical error!
+// Formula test check: Forecast [100,100], Actual [90,110] =>
+//   Total Forecast = 200, Net Error = 0, Abs Error = 20, Abs Error % = 10%, FA % = 90%
+// ----------------------------------------------------------------------------
+[Net Error (Units)] =
+SUMX(
+    FILTER(fact_act_est, fact_act_est[is_elapsed_month] = 1),
+    COALESCE(fact_act_est[elapsed_fc_qty_for_fa], 0) - COALESCE(fact_act_est[elapsed_sold_qty_for_fa], 0)
+)
+
+[Abs Error (Units)] =
+SUMX(
+    FILTER(fact_act_est, fact_act_est[is_elapsed_month] = 1),
+    ABS(COALESCE(fact_act_est[elapsed_fc_qty_for_fa], 0) - COALESCE(fact_act_est[elapsed_sold_qty_for_fa], 0))
+)
+
+[Net Error %] =
+DIVIDE([Net Error (Units)], [Elapsed Forecast Qty], BLANK())
+
+[Abs Error %] =
+DIVIDE([Abs Error (Units)], [Elapsed Forecast Qty], BLANK())
+
+[Forecast Accuracy %] =
+VAR FcQty = [Elapsed Forecast Qty]
+VAR AbsErr = [Abs Error (Units)]
+RETURN
+    IF(
+        ISBLANK(FcQty) || FcQty <= 0,
+        BLANK(),
+        MAX(0, 1 - DIVIDE(AbsErr, FcQty, BLANK()))
+    )
+
+[FA % Status Reason] =
+VAR FcQty = [Elapsed Forecast Qty]
+VAR FutureOnly =
+    CALCULATE(
+        COUNTROWS(fact_act_est),
+        fact_act_est[is_elapsed_month] = 0
+    )
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(FcQty) && FutureOnly > 0, "Unscored (Future Forecast Month)",
+        ISBLANK(FcQty) || FcQty = 0, "Unavailable (Zero/Missing Forecast)",
+        "Scored (Elapsed Months Only)"
+    )
+
+[FA % PY] =
+CALCULATE(
+    [Forecast Accuracy %],
+    SAMEPERIODLASTYEAR(dim_date[Date])
+)
+
+[FA % YoY Change (pp)] =
+VAR Cur = [Forecast Accuracy %]
+VAR Pri = [FA % PY]
+RETURN IF(NOT ISBLANK(Cur) && NOT ISBLANK(Pri), Cur - Pri, BLANK())
+
+[Bias Risk Flag] =
+VAR Err = [Net Error (Units)]
+VAR FcQty = [Elapsed Forecast Qty]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(FcQty) || FcQty <= 0, "N/A",
+        Err > 0, "Excess Inventory (EI)",
+        Err < 0, "Out of Stock (OOS)",
+        "Balanced Bias"
+    )
+
+[Bias Risk Icon] =
+VAR Err = [Net Error (Units)]
+VAR FcQty = [Elapsed Forecast Qty]
+RETURN
+    SWITCH(
+        TRUE(),
+        ISBLANK(FcQty) || FcQty <= 0, "—",
+        Err > 0, "▲ EI",
+        Err < 0, "▼ OOS",
+        "● Balanced"
+    )
+
+// ----------------------------------------------------------------------------
+// FOLDER: 03 Independent Market Targets (FY2022 Only — Unallocated!)
+// WARNING: Targets are at (market, month_start) grain.
+//          When filtered by customer or product, label as parent market context!
+// ----------------------------------------------------------------------------
+[Target NS (Raw Units — Verify Currency)] =
+IF(
+    ISFILTERED(dim_product[product]) || ISFILTERED(dim_product[product_code]),
+    BLANK(),
+    SUM(fact_target_market[ns_target])
+)
+
+[Target GM (Raw Units — Verify Currency)] =
+IF(
+    ISFILTERED(dim_product[product]) || ISFILTERED(dim_product[product_code]),
+    BLANK(),
+    SUM(fact_target_market[gm_target])
+)
+
+[Target NP (Raw Units — Verify Currency)] =
+IF(
+    ISFILTERED(dim_product[product]) || ISFILTERED(dim_product[product_code]),
+    BLANK(),
+    SUM(fact_target_market[np_target])
+)
+
+[Target GM %] =
+DIVIDE([Target GM (Raw Units — Verify Currency)], [Target NS (Raw Units — Verify Currency)], BLANK())
+
+[Target NP %] =
+DIVIDE([Target NP (Raw Units — Verify Currency)], [Target NS (Raw Units — Verify Currency)], BLANK())
+
+[Target Context Message] =
+SWITCH(
+    TRUE(),
+    ISFILTERED(dim_product[product]) || ISFILTERED(dim_product[product_code]),
+        "Targets unavailable at product grain (market-month only)",
+    ISFILTERED(dim_customer[customer]) || ISFILTERED(dim_customer[customer_code]),
+        "Parent market target shown as context (not allocated to customer)",
+    ISBLANK([Target NS (Raw Units — Verify Currency)]),
+        "No target loaded for selected period/market (targets cover FY2022 only; Columbia missing Dec/Apr/Aug)",
+    "FY2022 market-month target (confirm ₹ vs USD currency format)"
+)
+
+// ----------------------------------------------------------------------------
+// FOLDER: 04 Independent OpEx Rates (operating-expenses-table.xlsx)
+// Empirically verified as % of Net Sales (see docs/data-gaps.md).
+// ----------------------------------------------------------------------------
+[Ads & Promo Rate % (Avg Ref)] =
+IF(
+    HASONEVALUE(dim_market[market]) && HASONEVALUE(dim_fiscal_year[fiscal_year]),
+    AVERAGE(fact_opex_rates[ads_promotions_pct]),
+    BLANK()
+)
+
+[Other OpEx Rate % (Avg Ref)] =
+IF(
+    HASONEVALUE(dim_market[market]) && HASONEVALUE(dim_fiscal_year[fiscal_year]),
+    AVERAGE(fact_opex_rates[other_operational_expense_pct]),
+    BLANK()
+)
+
+[OpEx Rates Loaded Count] =
+COUNTROWS(fact_opex_rates)
+
+// ----------------------------------------------------------------------------
+// FOLDER: 05 Market Share (Annual Sub-Zone x Category — Never Repeated by Month!)
+// fact_market_total holds total_market_sales_usd_m ONCE per (sub_zone, category, fy).
+// fact_market_share holds unpivoted manufacturer sales ONLY (6 rows per combo).
+// ----------------------------------------------------------------------------
+[Total Market Sales $M] =
+IF(
+    ISFILTERED(dim_date[month_name_short]) || ISFILTERED(dim_date[month_year_label]),
+    BLANK(),
+    SUM(fact_market_total[total_market_sales_usd_m])
+)
+
+[Manufacturer Sales $M] =
+IF(
+    ISFILTERED(dim_date[month_name_short]) || ISFILTERED(dim_date[month_year_label]),
+    BLANK(),
+    SUM(fact_market_share[sales_usd_m])
+)
+
+[Market Share %] =
+DIVIDE([Manufacturer Sales $M], [Total Market Sales $M], BLANK())
+
+[AtliQ Market Share %] =
+VAR AtliqSales =
+    CALCULATE(
+        [Manufacturer Sales $M],
+        fact_market_share[manufacturer] = "AtliQ"
+    )
+RETURN DIVIDE(AtliqSales, [Total Market Sales $M], BLANK())
+
+[AtliQ MS % PY] =
+VAR SelFY = MAX(dim_fiscal_year[fiscal_year])
+RETURN
+    CALCULATE(
+        [AtliQ Market Share %],
+        REMOVEFILTERS(dim_fiscal_year),
+        dim_fiscal_year[fiscal_year] = SelFY - 1
+    )
+
+[Market Share Coverage Check %] =
+VAR SumAllMfr = CALCULATE([Manufacturer Sales $M], REMOVEFILTERS(fact_market_share[manufacturer]))
+RETURN DIVIDE(SumAllMfr, [Total Market Sales $M], BLANK())
+
+[Market Share Scope Note] =
+IF(
+    ISFILTERED(dim_date[month_name_short]) || ISFILTERED(dim_date[month_year_label]),
+    "Market share is annual FY data — clear month filter to display.",
+    "Annual FY market share (USD $M). Note: NE / Personal Desktop / FY2019 AtliQ cell is blank in source."
+)
+
+// ----------------------------------------------------------------------------
+// FOLDER: 06 Disconnected Selectors (Base Mode Ready)
+// Create calculated tables in Power BI Modeling -> New Table:
+//   BenchmarkSelector = DATATABLE("Benchmark", STRING, "Sort", INTEGER, {{"LY", 1}, {"Target", 2}})
+//   ProfitMetricToggle = DATATABLE("Metric", STRING, "Sort", INTEGER, {{"GM %", 1}, {"NP %", 2}})
+//   TopBottomSelector = DATATABLE("Mode", STRING, "Sort", INTEGER, {{"Top 5", 1}, {"Bottom 5", 2}})
+//   TolerancePP = GENERATESERIES(0, 20, 0.5)
+// ----------------------------------------------------------------------------
+[Selected Benchmark] =
+SELECTEDVALUE(BenchmarkSelector[Benchmark], "LY")
+
+[Selected Profit Metric] =
+SELECTEDVALUE(ProfitMetricToggle[Metric], "GM %")
+
+[Selected Tolerance (pp)] =
+SELECTEDVALUE(TolerancePP[Value], 5.0)
+
+[Selected Top/Bottom Mode] =
+SELECTEDVALUE(TopBottomSelector[Mode], "Top 5")
+
+// Dynamic Customer Rank by Actual Qty (deterministic tie-breaker via customer_code)
+[Customer Qty Rank Top] =
+RANKX(
+    ALLSELECTED(dim_customer[customer_code]),
+    [Actual Sold Qty] + (1 / (VALUE(MAX(dim_customer[customer_code])) + 1)),
+    ,
+    DESC,
+    DENSE
+)
+
+// ----------------------------------------------------------------------------
+// FOLDER: 07 Base Mode Unavailable Placeholders (Never Show Fake $0!)
+// ----------------------------------------------------------------------------
+[NS $M (Pending GDB056)] = BLANK()
+[GM % (Pending GDB056)] = BLANK()
+[NP % (Pending GDB056)] = BLANK()
+
+[Finance Pending Message] =
+"Pending GDB056 (fact_gross_price, pre/post deductions, manufacturing & freight costs). " &
+"See docs/data-gaps.md to switch to Full-Finance Mode."

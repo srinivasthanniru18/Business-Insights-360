@@ -1,0 +1,29 @@
+/// Conformed sub-zone dimension connecting dim_market and marketshare tables cleanly.
+table dim_sub_zone
+	lineageTag: c100bd22-6fd7-5b7b-8be0-75b626fafa1e
+
+	column sub_zone
+		dataType: string
+		isKey
+		lineageTag: cde4c6ef-d440-5a96-93de-46e741750125
+		summarizeBy: none
+		sourceColumn: sub_zone
+
+	column region
+		dataType: string
+		lineageTag: e34b351e-2f19-5aba-8c22-0c8d18393ca1
+		summarizeBy: none
+		sourceColumn: region
+
+	partition dim_sub_zone = m
+		mode: import
+		source =
+				let
+				    Source = Table.SelectColumns(dim_market, {"sub_zone", "region"}),
+				    Unique = Table.Distinct(Source, {"sub_zone"}),
+				    Sorted = Table.Sort(Unique, {{"region", Order.Ascending}, {"sub_zone", Order.Ascending}})
+				in
+				    Sorted
+
+	annotation PBI_ResultType = Table
+

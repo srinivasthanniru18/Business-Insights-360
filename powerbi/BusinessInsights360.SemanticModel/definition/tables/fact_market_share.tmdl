@@ -1,0 +1,71 @@
+/// Unpivoted manufacturer sales ($M) per sub_zone, category, fiscal_year (blank cells preserved as NULL).
+table fact_market_share
+	lineageTag: 72329bdb-5975-5411-b8d5-7de941c70b5d
+
+	column sub_zone
+		dataType: string
+		lineageTag: a2974637-be9a-5d0d-8bfe-854e3fa05fbe
+		summarizeBy: none
+		sourceColumn: sub_zone
+
+	column category
+		dataType: string
+		lineageTag: b06e6d45-828d-5e03-8b98-fd3dc621c829
+		summarizeBy: none
+		sourceColumn: category
+
+	column fiscal_year
+		dataType: int64
+		formatString: 0
+		lineageTag: 1553d6ab-b225-52db-8600-eeb55852f347
+		summarizeBy: none
+		sourceColumn: fiscal_year
+
+	column manufacturer
+		dataType: string
+		lineageTag: d8c7245f-9717-5df7-a326-d1fecf7c8ed4
+		summarizeBy: none
+		sourceColumn: manufacturer
+
+	column sales_usd_m
+		dataType: double
+		formatString: $#,##0.00
+		lineageTag: a2c13854-520b-5768-a828-99f46d7e8b35
+		summarizeBy: sum
+		sourceColumn: sales_usd_m
+
+	partition fact_market_share = m
+		mode: import
+		source =
+				let
+				    FilePath = pExcelFolder & "\marketshare-v2022.xlsx",
+				    Source = Excel.Workbook(File.Contents(FilePath), null, true),
+				    Sheet = Source{[Item="Sheet1", Kind="Sheet"]}[Data],
+				    Promoted = Table.PromoteHeaders(Sheet, [PromoteAllScalars=true]),
+				    NonEmpty = Table.SelectRows(Promoted, each [sub_zone] <> null and Text.Trim(Text.From([sub_zone])) <> ""),
+				    DropTot = Table.RemoveColumns(NonEmpty, {"total_market_sales_$"}),
+				    Renamed = Table.RenameColumns(DropTot, {
+				        {"fy_desc", "fiscal_year"},
+				        {"atliq_sales_$", "AtliQ"},
+				        {"dale_sales_$", "Dale"},
+				        {"innovo_sales_$", "Innovo"},
+				        {"pacer_sales_$", "Pacer"},
+				        {"bp_sales_$", "BP"},
+				        {"others_sales_$", "Others"}
+				    }),
+				    Unpivoted = Table.UnpivotOtherColumns(Renamed, {"sub_zone", "category", "fiscal_year"}, "manufacturer", "sales_usd_m"),
+				    Typed = Table.TransformColumnTypes(Unpivoted, {
+				        {"sub_zone", type text},
+				        {"category", type text},
+				        {"fiscal_year", Int64.Type},
+				        {"manufacturer", type text},
+				        {"sales_usd_m", type number}
+				    }),
+				    Trimmed = Table.TransformColumns(Typed, {
+				        {"sub_zone", Text.Trim, type text},
+				        {"category", Text.Trim, type text},
+				        {"manufacturer", Text.Trim, type text}
+				    })
+				in
+				    Trimmed
+

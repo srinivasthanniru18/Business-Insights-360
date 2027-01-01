@@ -1,0 +1,18 @@
+/// Disconnected toggle for Marketing profitability metric (Natasha Rao request).
+table ProfitMetricToggle
+	lineageTag: 5658712f-2e6d-5962-9609-607e4ba4622b
+
+	column Metric
+		lineageTag: b280e5d1-c901-4120-9a1f-d681b167eec6
+		isNameInferred
+		sourceColumn: [Metric]
+
+	column Sort
+		lineageTag: 4875ffc8-dc9c-485b-a9bf-5617c412e596
+		isNameInferred
+		sourceColumn: [Sort]
+
+	partition ProfitMetricToggle = calculated
+		mode: import
+		source = DATATABLE("Metric", STRING, "Sort", INTEGER, {{"GM %", 1}, {"NP %", 2}})
+

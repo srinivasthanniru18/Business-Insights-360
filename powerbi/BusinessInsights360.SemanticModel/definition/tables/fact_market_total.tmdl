@@ -1,0 +1,61 @@
+/// Unduplicated annual total market sales ($M) per sub_zone, category, fiscal_year.
+table fact_market_total
+	lineageTag: 7f989ecf-0402-5832-9f6e-4b6c8e287d2c
+
+	column sub_zone
+		dataType: string
+		lineageTag: 81c05cbf-f44a-573e-8a07-71eeaafdc80b
+		summarizeBy: none
+		sourceColumn: sub_zone
+
+	column category
+		dataType: string
+		lineageTag: 0f7d8cc5-c8e1-5637-a2a1-d7f97819d49d
+		summarizeBy: none
+		sourceColumn: category
+
+	column fiscal_year
+		dataType: int64
+		formatString: 0
+		lineageTag: 3bdefb7b-97fa-57e3-afb2-dc692f944daa
+		summarizeBy: none
+		sourceColumn: fiscal_year
+
+	column total_market_sales_usd_m
+		dataType: double
+		formatString: $#,##0.00
+		lineageTag: e23b5f76-b11d-5068-a622-9a044b3bf11c
+		summarizeBy: sum
+		sourceColumn: total_market_sales_usd_m
+
+	partition fact_market_total = m
+		mode: import
+		source =
+				let
+				    FilePath = pExcelFolder & "\marketshare-v2022.xlsx",
+				    Source = Excel.Workbook(File.Contents(FilePath), null, true),
+				    Sheet = Source{[Item="Sheet1", Kind="Sheet"]}[Data],
+				    Promoted = Table.PromoteHeaders(Sheet, [PromoteAllScalars=true]),
+				    NonEmpty = Table.SelectRows(Promoted, each [sub_zone] <> null and Text.Trim(Text.From([sub_zone])) <> ""),
+				    Renamed = Table.RenameColumns(NonEmpty, {
+				        {"fy_desc", "fiscal_year"},
+				        {"total_market_sales_$", "total_market_sales_usd_m"}
+				    }),
+				    Selected = Table.SelectColumns(Renamed, {"sub_zone", "category", "fiscal_year", "total_market_sales_usd_m"}),
+				    Typed = Table.TransformColumnTypes(Selected, {
+				        {"sub_zone", type text},
+				        {"category", type text},
+				        {"fiscal_year", Int64.Type},
+				        {"total_market_sales_usd_m", type number}
+				    }),
+				    Trimmed = Table.TransformColumns(Typed, {
+				        {"sub_zone", Text.Trim, type text},
+				        {"category", Text.Trim, type text}
+				    }),
+				    Grp = Table.Group(Trimmed, {"sub_zone", "category", "fiscal_year"}, {{"cnt", each Table.RowCount(_), Int64.Type}}),
+				    DupChk = if List.Max(Grp[cnt]) > 1 then error "Duplicate (sub_zone, category, fiscal_year) in marketshare-v2022.xlsx!" else Trimmed
+				in
+				    DupChk
+
+	annotation PBI_ResultType = Table
+

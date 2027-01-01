@@ -1,0 +1,13 @@
+/// Disconnected tolerance parameter in percentage points (Bruce Haryali request; active with GDB056).
+table TolerancePP
+	lineageTag: cc90ffac-d134-5516-a2ab-af6aa1257125
+
+	column Value
+		lineageTag: 5ba4944f-ff25-42f3-a69f-2539472e593b
+		isNameInferred
+		sourceColumn: [Value]
+
+	partition TolerancePP = calculated
+		mode: import
+		source = GENERATESERIES(0, 20, 0.5)
+

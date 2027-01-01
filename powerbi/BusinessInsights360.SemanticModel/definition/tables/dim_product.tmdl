@@ -1,0 +1,89 @@
+/// Product dimension from bi360.dim_product with full 5-level drill-down hierarchy.
+table dim_product
+	lineageTag: 9089900a-1a78-584f-9e46-9826dad40ccc
+
+	column product_code
+		dataType: string
+		isKey
+		lineageTag: 5e03b29c-6a49-5f52-99b8-a7be809a1106
+		summarizeBy: none
+		sourceColumn: product_code
+
+	column division
+		dataType: string
+		lineageTag: 7151542b-50b6-585a-b5f3-b3ece5c50055
+		summarizeBy: none
+		sourceColumn: division
+
+	column segment
+		dataType: string
+		lineageTag: 62f30d6d-6cd4-5dd6-987d-07f1101d2aa5
+		summarizeBy: none
+		sourceColumn: segment
+
+	column category
+		dataType: string
+		lineageTag: ba5683ab-a5ae-5df5-81b6-e2e73f58cf3b
+		summarizeBy: none
+		sourceColumn: category
+
+	column product
+		dataType: string
+		lineageTag: 67121b3b-c109-5677-a936-24c5e59c8805
+		summarizeBy: none
+		sourceColumn: product
+
+	column variant
+		dataType: string
+		lineageTag: 55b791ab-e727-5fb2-acd9-fea151b0b7c5
+		summarizeBy: none
+		sourceColumn: variant
+
+	hierarchy 'Product Hierarchy'
+		lineageTag: 7f5349ae-eea8-57e5-846e-e436bd7a8ca3
+
+		level division
+			lineageTag: da6830db-6354-5ede-965d-6adce9d132f1
+			column: division
+
+		level segment
+			lineageTag: aa6be1c0-ad31-5d0d-acc2-1e6b40bc1b1a
+			column: segment
+
+		level category
+			lineageTag: c9f417d0-90a3-5b24-b6d3-cb8258b23944
+			column: category
+
+		level product
+			lineageTag: 2d55d9e1-6ea0-5662-aba5-dbcd38671001
+			column: product
+
+		level variant
+			lineageTag: 0dbcc96b-ae08-5f32-86b2-61550aa56f9d
+			column: variant
+
+	partition dim_product = m
+		mode: import
+		source =
+				let
+				    Source = MySQL.Database(pServer, pReportingDatabase, [ReturnSingleDatabase=true]),
+				    Nav = Source{[Schema=pReportingDatabase, Item="dim_product"]}[Data],
+				    Typed = Table.TransformColumnTypes(Nav, {
+				        {"product_code", type text},
+				        {"division", type text},
+				        {"segment", type text},
+				        {"category", type text},
+				        {"product", type text},
+				        {"variant", type text}
+				    }),
+				    Trimmed = Table.TransformColumns(Typed, {
+				        {"product_code", Text.Trim, type text},
+				        {"product", Text.Trim, type text},
+				        {"variant", Text.Trim, type text}
+				    }),
+				    Distinct = Table.Distinct(Trimmed, {"product_code"})
+				in
+				    Distinct
+
+	annotation PBI_ResultType = Table
+

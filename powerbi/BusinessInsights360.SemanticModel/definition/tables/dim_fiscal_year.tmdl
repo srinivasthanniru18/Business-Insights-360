@@ -1,0 +1,30 @@
+/// Annual fiscal-year dimension for Market Share and OpEx rates (kept separate from dim_date to prevent parallel active paths).
+table dim_fiscal_year
+	lineageTag: fddea028-a0ff-5ca7-981d-f998ab8f2be0
+
+	column fiscal_year
+		dataType: int64
+		isKey
+		formatString: 0
+		lineageTag: 31e8ab86-d279-5c6c-a261-04ecf7c8eaf4
+		summarizeBy: none
+		sourceColumn: fiscal_year
+
+	column fiscal_year_label
+		dataType: string
+		lineageTag: c2d956e7-801a-5263-894e-36c4cdfdca52
+		summarizeBy: none
+		sourceColumn: fiscal_year_label
+		sortByColumn: fiscal_year
+
+	partition dim_fiscal_year = m
+		mode: import
+		source =
+				let
+				    Years = List.Sort(List.Distinct(List.Combine({dim_date[fiscal_year], fact_market_total[fiscal_year]}))),
+				    ToTbl = Table.FromList(Years, Splitter.SplitByNothing(), {"fiscal_year"}, null, ExtraValues.Error),
+				    Typed = Table.TransformColumnTypes(ToTbl, {{"fiscal_year", Int64.Type}}),
+				    AddLbl = Table.AddColumn(Typed, "fiscal_year_label", each "FY" & Text.From([fiscal_year]), type text)
+				in
+				    AddLbl
+

@@ -1,0 +1,60 @@
+/// Cleaned market dimension from bi360.dim_market (Canada & USA fixed from 'nan' to 'NA').
+table dim_market
+	lineageTag: 66757e87-8493-56eb-ac7a-26dba3394f9f
+
+	column market
+		dataType: string
+		isKey
+		lineageTag: 2baed802-2790-5e6a-9061-702a52a7bca9
+		summarizeBy: none
+		sourceColumn: market
+
+	column sub_zone
+		dataType: string
+		lineageTag: e274c2d6-02d3-572a-951e-2866b4334ea8
+		summarizeBy: none
+		sourceColumn: sub_zone
+
+	column region
+		dataType: string
+		lineageTag: 0e8e575b-4b25-52d9-bff3-a3f970a6a5fa
+		summarizeBy: none
+		sourceColumn: region
+
+	hierarchy 'Geography Hierarchy'
+		lineageTag: 39b62077-0d82-543f-bb68-00c2bad3cad3
+
+		level region
+			lineageTag: 2f70aea0-41e1-5560-8836-8d698156dced
+			column: region
+
+		level sub_zone
+			lineageTag: af841944-fe5a-5d21-9e7c-f0548f307147
+			column: sub_zone
+
+		level market
+			lineageTag: 390de7e6-8259-5ac6-aa69-75d707ac80a1
+			column: market
+
+	partition dim_market = m
+		mode: import
+		source =
+				let
+				    Source = MySQL.Database(pServer, pReportingDatabase, [ReturnSingleDatabase=true]),
+				    Nav = Source{[Schema=pReportingDatabase, Item="dim_market"]}[Data],
+				    Typed = Table.TransformColumnTypes(Nav, {
+				        {"market", type text},
+				        {"sub_zone", type text},
+				        {"region", type text}
+				    }),
+				    Trimmed = Table.TransformColumns(Typed, {
+				        {"market", Text.Trim, type text},
+				        {"sub_zone", Text.Trim, type text},
+				        {"region", Text.Trim, type text}
+				    }),
+				    Distinct = Table.Distinct(Trimmed, {"market"})
+				in
+				    Distinct
+
+	annotation PBI_ResultType = Table
+

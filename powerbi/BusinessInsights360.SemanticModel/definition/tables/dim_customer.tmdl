@@ -1,0 +1,71 @@
+/// Customer dimension from bi360.dim_customer (customer_code preserved strictly as text).
+table dim_customer
+	lineageTag: f157c79e-c3cc-50d8-a427-a7c523aa638a
+
+	column customer_code
+		dataType: string
+		isKey
+		lineageTag: c0955d38-7ee4-5d21-8376-02348767e9da
+		summarizeBy: none
+		sourceColumn: customer_code
+
+	column customer
+		dataType: string
+		lineageTag: e7a0a1f7-0034-5e2f-a344-d6ceb9b427c4
+		summarizeBy: none
+		sourceColumn: customer
+
+	column platform
+		dataType: string
+		lineageTag: b1337cdd-9b9e-55ef-ada2-9e4d72e1b879
+		summarizeBy: none
+		sourceColumn: platform
+
+	column channel
+		dataType: string
+		lineageTag: 22b07c25-e0fd-5e2a-a66f-da27cbfa5070
+		summarizeBy: none
+		sourceColumn: channel
+
+	column market
+		dataType: string
+		lineageTag: dbfb5fe2-3ff7-5664-afb8-835a576d991e
+		summarizeBy: none
+		sourceColumn: market
+
+	column sub_zone
+		dataType: string
+		lineageTag: 54fbef5c-1764-5d58-9a1b-34356967bdb0
+		summarizeBy: none
+		sourceColumn: sub_zone
+
+	column region
+		dataType: string
+		lineageTag: 8244c5d3-c875-5840-8e4c-02f078be0d8e
+		summarizeBy: none
+		sourceColumn: region
+
+	partition dim_customer = m
+		mode: import
+		source =
+				let
+				    Source = MySQL.Database(pServer, pReportingDatabase, [ReturnSingleDatabase=true]),
+				    Nav = Source{[Schema=pReportingDatabase, Item="dim_customer"]}[Data],
+				    Typed = Table.TransformColumnTypes(Nav, {
+				        {"customer_code", type text},
+				        {"customer", type text},
+				        {"platform", type text},
+				        {"channel", type text},
+				        {"market", type text},
+				        {"sub_zone", type text},
+				        {"region", type text}
+				    }),
+				    Trimmed = Table.TransformColumns(Typed, {
+				        {"customer_code", Text.Trim, type text},
+				        {"customer", Text.Trim, type text},
+				        {"market", Text.Trim, type text}
+				    }),
+				    Distinct = Table.Distinct(Trimmed, {"customer_code"})
+				in
+				    Distinct
+
